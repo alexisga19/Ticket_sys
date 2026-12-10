@@ -1,0 +1,1 @@
+{"name":"boletos-api","type":"module","dependencies":{"express":"^5.1.0","mysql2":"^3.11.0","pdfkit":"^0.15.0"}}

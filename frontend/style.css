@@ -1,0 +1,6 @@
+body{font-family:system-ui;max-width:48rem;margin:auto;padding:1rem}
+article{border:1px solid #ccc;border-radius:8px;padding:1rem;margin:.5rem 0}
+.escenario{background:#333;color:#fff;text-align:center;padding:.5rem;margin:1rem 0}
+#mapa{overflow-x:auto}.fila{display:flex;gap:4px;margin:4px;justify-content:safe center}
+.fila b{width:1.5rem}.fila button{min-width:2.2rem;height:2.2rem}
+.libre{background:#9be39b}.ocupado{background:#e57373}.sel{background:#ffd54f}

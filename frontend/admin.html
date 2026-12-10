@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administrador</title><link rel="stylesheet" href="style.css"></head><body>
+<h1>Administrador</h1><label>Clave <input id="clave" type="password"></label>
+<div id="ventas"></div>
+<h2>Nuevo evento</h2>
+<form id="nuevo">
+  <input name="titulo" placeholder="Título" required> <input name="descripcion" placeholder="Descripción">
+  <select name="espacioId"><option value="1">Auditorio principal</option><option value="2">Foro pequeño</option></select>
+  <input name="fechaHora" type="datetime-local" required> <input name="precio" type="number" min="1" placeholder="Precio" required>
+  <button>Crear</button>
+</form><p id="aviso"></p>
+<script src="comun.js"></script>
+<script>
+const cabeceras = () => ({ 'x-admin-key': $('#clave').value, 'Content-Type': 'application/json' });
+async function ventas() {
+  if (!$('#clave').value) return;
+  try {
+    const filas = await api('/admin/ventas', { headers: cabeceras() });
+    $('#ventas').replaceChildren(...filas.map(f => el('article', {},
+      el('b', { textContent: `${f.titulo} · ${f.fecha_hora.slice(0, 16)}` }),
+      el('p', { textContent: `${f.vendidos}/${f.total} vendidos · $${f.ingresos} · ${f.viendo} viendo` }),
+      el('progress', { value: f.vendidos, max: f.total }))));
+  } catch (e) { $('#ventas').textContent = e.message; }
+}
+$('#clave').onchange = ventas;
+setInterval(ventas, 7000);
+$('#nuevo').onsubmit = async ev => {
+  ev.preventDefault();
+  try {
+    await api('/admin/eventos', { method: 'POST', headers: cabeceras(), body: JSON.stringify(Object.fromEntries(new FormData(ev.target))) });
+    $('#aviso').textContent = 'Evento creado'; ev.target.reset(); ventas();
+  } catch (e) { $('#aviso').textContent = e.message; }
+};
+</script></body></html>
