@@ -1,11 +1,24 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Boletos</title><link rel="stylesheet" href="style.css"></head><body>
-<h1>Eventos</h1><main id="galeria"></main>
+<title>Taquilla en línea</title><link rel="stylesheet" href="style.css?v=3"></head><body>
+<header><a class="boton admin" href="admin.html">Administrador</a><h1>🎟️ ¡Vive la experiencia!</h1>
+  <ol id="pasos" class="pasos"><li>Elige función</li><li>Escoge asientos</li><li>Descarga tu boleto</li></ol></header>
+<nav id="filtros" class="pestanas" aria-label="Tipo de evento"></nav>
+<main id="galeria" class="rejilla"></main>
 <section id="sala" hidden>
-  <h2 id="titulo"></h2><div class="escenario">ESCENARIO</div><div id="mapa"></div>
-  <p id="resumen"></p>
-  <label>Tu nombre <input id="nombre" maxlength="80"></label> <button id="comprar">Pagar (simulado)</button>
-  <p id="aviso" aria-live="polite"></p>
+  <button id="volver" class="secundario">Volver a eventos</button>
+  <div class="panel"><h2 id="titulo"></h2><p id="libres"></p>
+    <div class="escenario">Escenario</div><div id="mapa"></div>
+    <div class="leyenda"><span><i class="libre"></i>Libre</span><span><i class="ocupado"></i>Ocupado</span><span><i class="sel"></i>Tu selección</span></div></div>
+  <div class="barra"><div><div id="resumen" class="cifra"></div><div id="lista"></div></div>
+    <input id="nombre" placeholder="Nombre para el boleto" aria-label="Nombre para el boleto" maxlength="80">
+    <button id="comprar" disabled>Continuar al pago</button></div>
+  <p id="aviso" role="status"></p>
 </section>
-<script src="comun.js"></script><script src="app.js"></script></body></html>
+<section id="exito" class="boleto" hidden>
+  <div class="cartel" style="--tono:160"><h2>Compra lista</h2><p id="detalle"></p></div>
+  <div class="talon"><a id="descarga" class="boton">Descargar boleto (PDF)</a><button id="otra" class="secundario">Comprar más boletos</button></div>
+</section>
+<dialog id="pago"><h2>Confirma tu compra</h2><p id="orden"></p><p>Pago simulado: no se piden datos bancarios.</p>
+  <form method="dialog"><button value="si">Confirmar pago</button> <button value="no" class="secundario">Cancelar</button></form></dialog>
+<script src="comun.js?v=3"></script><script src="app.js?v=3"></script></body></html>

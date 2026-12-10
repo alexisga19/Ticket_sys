@@ -1,35 +1,91 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Administrador</title><link rel="stylesheet" href="style.css"></head><body>
-<h1>Administrador</h1><label>Clave <input id="clave" type="password"></label>
-<div id="ventas"></div>
-<h2>Nuevo evento</h2>
-<form id="nuevo">
-  <input name="titulo" placeholder="Título" required> <input name="descripcion" placeholder="Descripción">
-  <select name="espacioId"><option value="1">Auditorio principal</option><option value="2">Foro pequeño</option></select>
-  <input name="fechaHora" type="datetime-local" required> <input name="precio" type="number" min="1" placeholder="Precio" required>
-  <button>Crear</button>
-</form><p id="aviso"></p>
-<script src="comun.js"></script>
+<title>Administrador</title><link rel="stylesheet" href="style.css?v=3"></head><body>
+<header><a class="boton admin" href="index.html">Ver tienda</a><h1>Taquilla en vivo</h1><p id="estado" role="status"></p></header>
+<form id="acceso" class="panel campos"><label>Clave de administrador<input id="clave" type="password" autocomplete="new-password" required></label><button>Entrar</button></form>
+<div id="tablero" hidden>
+  <nav class="pestanas"><button data-ver="resumen" aria-pressed="true">Resumen</button><button data-ver="crear" aria-pressed="false">Nuevo evento</button></nav>
+  <div id="resumen">
+    <div id="kpis" class="rejilla"></div>
+    <section class="panel"><select id="filtro" aria-label="Función a graficar"><option value="">Todas las funciones</option></select>
+      <div class="rejilla">
+        <div><h3>Vendidos <span id="gvn" class="cifra"></span></h3><svg id="gv" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+        <div><h3>Personas viendo <span id="gcn" class="cifra"></span></h3><svg id="gc" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      </div></section>
+    <section class="panel"><h2>Ventas por función</h2><input id="buscar" type="search" placeholder="Buscar evento" aria-label="Buscar evento">
+      <div class="tabla"><table><thead><tr><th>Evento</th><th>Fecha</th><th>Ocupación</th><th>Vendidos</th><th>Ingresos</th><th>Viendo</th></tr></thead><tbody id="ventas"></tbody></table></div></section>
+  </div>
+  <section id="crear" class="panel" hidden><h2>Nuevo evento</h2>
+    <form id="nuevo" class="campos">
+      <label>Título<input name="titulo" maxlength="120" required></label>
+      <label>Descripción<input name="descripcion" maxlength="300"></label>
+      <label>Espacio<select name="espacioId"><option value="1">Auditorio principal (96 lugares)</option><option value="2">Foro pequeño (40 lugares)</option></select></label>
+      <label>Fecha y hora<input name="fechaHora" type="datetime-local" required></label>
+      <label>Precio por asiento (MXN)<input name="precio" type="number" min="1" step="0.01" required></label>
+      <button>Crear evento</button>
+    </form><p id="aviso" role="status"></p></section>
+</div>
+<script src="comun.js?v=3"></script>
 <script>
-const cabeceras = () => ({ 'x-admin-key': $('#clave').value, 'Content-Type': 'application/json' });
-async function ventas() {
-  if (!$('#clave').value) return;
-  try {
-    const filas = await api('/admin/ventas', { headers: cabeceras() });
-    $('#ventas').replaceChildren(...filas.map(f => el('article', {},
-      el('b', { textContent: `${f.titulo} · ${f.fecha_hora.slice(0, 16)}` }),
-      el('p', { textContent: `${f.vendidos}/${f.total} vendidos · $${f.ingresos} · ${f.viendo} viendo` }),
-      el('progress', { value: f.vendidos, max: f.total }))));
-  } catch (e) { $('#ventas').textContent = e.message; }
+let clave = '', filas = [];
+const historia = []; // muestras desde que se entró al panel
+const cabeceras = () => ({ 'x-admin-key': clave, 'Content-Type': 'application/json' });
+const suma = (lista, campo) => lista.reduce((t, f) => t + f[campo], 0);
+
+function grafica(id, valores) {
+  const max = Math.max(1, ...valores);
+  const serie = valores.length > 1 ? valores : [valores[0], valores[0]];
+  const puntos = serie.map((v, i) => `${i * 300 / (serie.length - 1)},${95 - v / max * 90}`).join(' ');
+  $(id).innerHTML = `<polygon points="0,100 ${puntos} 300,100"/><polyline points="${puntos}"/>`;
+  $(id + 'n').textContent = valores.at(-1);
 }
-$('#clave').onchange = ventas;
-setInterval(ventas, 7000);
+function graficas() {
+  const id = $('#filtro').value;
+  const elegir = lista => id ? lista.filter(f => f.id == id) : lista;
+  grafica('#gv', historia.map(h => suma(elegir(h), 'vendidos')));
+  grafica('#gc', historia.map(h => suma(elegir(h), 'viendo')));
+}
+function tabla() {
+  const q = $('#buscar').value.toLowerCase();
+  $('#ventas').replaceChildren(...filas.filter(f => f.titulo.toLowerCase().includes(q)).map(f => el('tr', {},
+    ...[f.titulo, fecha(f.fecha_hora), el('progress', { value: f.vendidos, max: f.total }), `${f.vendidos} de ${f.total}`, dinero(f.ingresos), f.viendo]
+      .map(v => el('td', {}, v)))));
+}
+async function actualizar() {
+  filas = await api('/admin/ventas', { headers: cabeceras() });
+  historia.push(filas); if (historia.length > 40) historia.shift();
+  const s = $('#filtro'), actual = s.value;
+  if (s.options.length !== filas.length + 1) {
+    s.replaceChildren(new Option('Todas las funciones', ''), ...filas.map(f => new Option(`${f.titulo}, ${fecha(f.fecha_hora)}`, f.id)));
+    s.value = actual;
+  }
+  const ocupacion = Math.round(100 * suma(filas, 'vendidos') / (suma(filas, 'total') || 1));
+  $('#kpis').replaceChildren(...[['Ingresos', dinero(suma(filas, 'ingresos'))], ['Boletos vendidos', suma(filas, 'vendidos')], ['Ocupación', ocupacion + '%'], ['Viendo ahora', suma(filas, 'viendo')]]
+    .map(([nombre, valor]) => el('div', { className: 'panel' }, el('div', { className: 'cifra', textContent: valor }), nombre)));
+  tabla(); graficas();
+  $('#estado').textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-MX');
+}
+const refrescar = () => actualizar().catch(e => $('#estado').textContent = e.message);
+
+$('#acceso').onsubmit = async ev => {
+  ev.preventDefault(); clave = $('#clave').value.trim();
+  try {
+    await actualizar();
+    $('#acceso').hidden = true; $('#tablero').hidden = false;
+    setInterval(refrescar, 7000);
+  } catch (e) { $('#estado').textContent = e.message; }
+};
+const pestanas = document.querySelectorAll('[data-ver]');
+pestanas.forEach(b => b.onclick = () => pestanas.forEach(o => { o.ariaPressed = o === b; $('#' + o.dataset.ver).hidden = o !== b; }));
+// No permite elegir fechas pasadas
+$('[name=fechaHora]').min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+$('#filtro').onchange = graficas;
+$('#buscar').oninput = tabla;
 $('#nuevo').onsubmit = async ev => {
   ev.preventDefault();
   try {
     await api('/admin/eventos', { method: 'POST', headers: cabeceras(), body: JSON.stringify(Object.fromEntries(new FormData(ev.target))) });
-    $('#aviso').textContent = 'Evento creado'; ev.target.reset(); ventas();
+    $('#aviso').textContent = 'Evento creado'; ev.target.reset(); refrescar();
   } catch (e) { $('#aviso').textContent = e.message; }
 };
 </script></body></html>

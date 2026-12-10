@@ -7,7 +7,9 @@ import { randomUUID } from 'node:crypto';
 const app = express();
 app.use(express.json());
 const db = mysql.createPool({ host: 'db', user: 'app', password: 'app', database: 'boletos',
-  dateStrings: true, decimalNumbers: true });
+  dateStrings: true, decimalNumbers: true,
+  // mysql2 lo exige para MySQL 8 sin TLS; aceptable solo en la red privada de Docker (desarrollo)
+  allowPublicKeyRetrieval: true });
 
 // Concurrencia: clientes que consultaron el mapa en los últimos 15 s
 const visitas = new Map(); // "funcion:cliente" -> hora
@@ -28,8 +30,8 @@ const fallo = (status, message) => Object.assign(new Error(message), { status })
 
 // 1) Galería: funciones futuras
 app.get('/api/eventos', async (req, res) => {
-  const [filas] = await db.query(`SELECT f.id funcionId, e.id eventoId, e.titulo, e.descripcion, f.fecha_hora, f.precio
-    FROM funciones f JOIN eventos e ON e.id = f.evento_id WHERE f.fecha_hora > NOW() ORDER BY f.fecha_hora`);
+  const [filas] = await db.query(`SELECT f.id funcionId, e.id eventoId, e.titulo, e.descripcion, f.fecha_hora, f.precio, es.nombre espacio
+    FROM funciones f JOIN eventos e ON e.id = f.evento_id JOIN espacios es ON es.id = f.espacio_id WHERE f.fecha_hora > NOW() ORDER BY f.fecha_hora`);
   res.json(filas);
 });
 
@@ -78,7 +80,7 @@ app.get('/api/boletos/:codigo', async (req, res) => {
 
 // ---- Administrador (clave en el encabezado x-admin-key) ----
 app.use('/api/admin', (req, res, next) =>
-  req.get('x-admin-key') === process.env.ADMIN_KEY ? next() : res.status(401).json({ error: 'Clave incorrecta' }));
+  req.get('x-admin-key') === process.env.ADMIN_KEY ? next() : res.status(401).json({ error: 'Clave incorrecta. Usa el valor de ADMIN_KEY de docker-compose.yml' }));
 
 app.get('/api/admin/ventas', async (req, res) => {
   const [filas] = await db.query(`SELECT f.id, e.titulo, f.fecha_hora, COUNT(*) total,
@@ -91,7 +93,7 @@ app.get('/api/admin/ventas', async (req, res) => {
 
 app.post('/api/admin/eventos', async (req, res) => {
   const { titulo, descripcion, espacioId, fechaHora, precio } = req.body ?? {};
-  if (!titulo || !fechaHora || !(Number(precio) > 0)) throw fallo(400, 'Faltan datos');
+  if (!titulo || !(new Date(fechaHora) > new Date()) || !(Number(precio) > 0)) throw fallo(400, 'Revisa el título, el precio y que la fecha sea futura');
   await transaccion(async cx => {
     const [e] = await cx.query('INSERT INTO eventos (titulo, descripcion) VALUES (?,?)', [titulo, descripcion]);
     await cx.query('INSERT INTO funciones (evento_id, espacio_id, fecha_hora, precio) VALUES (?,?,?,?)',
@@ -101,6 +103,7 @@ app.post('/api/admin/eventos', async (req, res) => {
 });
 
 app.use((err, req, res, next) => {
+  if (err.code === 'ER_DUP_ENTRY') err = fallo(409, 'Ese espacio ya tiene un evento en esa fecha y hora');
   if (!err.status) console.error(err);
   res.status(err.status ?? 500).json({ error: err.status ? err.message : 'Error del servidor' });
 });
